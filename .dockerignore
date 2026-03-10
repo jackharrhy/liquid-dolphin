@@ -1,0 +1,26 @@
+# only lqr/ and cmd/lqdol-web/ are COPY'd in the Dockerfile,
+# but everything else still lands in the build context unless excluded here.
+
+tmp/
+.git/
+.github/
+
+# other CLIs not needed for the web image
+cmd/lqdol/
+cmd/lqdol-magick/
+
+# artifacts
+*.jpg
+*.png
+*.prof
+*.pprof
+*.test
+lqdol
+lqdol-web
+lqdol-magick
+
+# docs / meta
+PLAN.md
+AGENTS.md
+README.md
+LICENSE

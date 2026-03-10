@@ -1,0 +1,29 @@
+# reference implementations (local only)
+tmp/
+
+# built binaries (root only, not cmd/ subdirs)
+/lqdol
+/lqdol-web
+/lqdol-magick
+*.test
+
+# profiling / benchmarking artifacts
+*.prof
+*.pprof
+
+# test output images
+*.jpg
+*.png
+!cmd/**/*.png
+!cmd/**/*.jpg
+
+# editor / os
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+
+# plan / agent instructions (not useful in the repo)
+PLAN.md
+AGENTS.md

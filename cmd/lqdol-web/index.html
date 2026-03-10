@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lqdol - liquid rescale</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: #0a0a0a;
+    color: #e0e0e0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid #222;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .control label {
+    color: #888;
+    white-space: nowrap;
+  }
+
+  .control input[type="number"] {
+    width: 60px;
+    background: #1a1a1a;
+    border: 1px solid #333;
+    color: #e0e0e0;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+
+  .control input[type="range"] {
+    width: 80px;
+    accent-color: #666;
+  }
+
+  .control .val {
+    color: #aaa;
+    font-size: 12px;
+    min-width: 28px;
+    text-align: right;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    position: relative;
+  }
+
+  #dropzone {
+    width: 100%;
+    max-width: 1200px;
+    min-height: 300px;
+    border: 2px dashed #333;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s, background 0.15s;
+    cursor: pointer;
+    position: relative;
+  }
+
+  #dropzone.dragover {
+    border-color: #555;
+    background: #111;
+  }
+
+  #dropzone.has-result {
+    border: none;
+    min-height: auto;
+  }
+
+  .drop-prompt {
+    text-align: center;
+    color: #555;
+    font-size: 15px;
+    padding: 40px;
+  }
+
+  .drop-prompt span {
+    display: block;
+    font-size: 32px;
+    margin-bottom: 8px;
+  }
+
+  /* Spinner */
+  #spinner {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #888;
+    font-size: 14px;
+  }
+
+  #spinner.active { display: flex; }
+
+  .loader {
+    width: 32px;
+    height: 32px;
+    border: 3px solid #333;
+    border-top-color: #888;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Results */
+  #results {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #results.active { display: flex; }
+
+  .images {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .img-panel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .img-panel .label {
+    font-size: 12px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .img-panel img {
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+    background: #111;
+  }
+
+  .stats {
+    font-size: 13px;
+    color: #888;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .stats .stat {
+    display: flex;
+    gap: 4px;
+  }
+
+  .stats .stat .k { color: #555; }
+  .stats .stat .v { color: #aaa; }
+
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .actions button {
+    padding: 6px 14px;
+    background: #1a1a1a;
+    border: 1px solid #333;
+    color: #ccc;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s;
+  }
+
+  .actions button:hover {
+    background: #222;
+    border-color: #444;
+  }
+
+  .actions button.copied {
+    border-color: #4a4;
+    color: #6c6;
+  }
+
+  .error-msg {
+    color: #c66;
+    font-size: 14px;
+    text-align: center;
+    padding: 12px;
+  }
+
+  @media (max-width: 640px) {
+    .images { flex-direction: column; }
+    header { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>lqdol</h1>
+  <div class="controls">
+    <div class="control">
+      <label>width</label>
+      <input type="range" id="widthMul" min="0.1" max="1.0" step="0.05" value="0.5">
+      <span class="val" id="widthMulVal">0.50</span>
+    </div>
+    <div class="control">
+      <label>height</label>
+      <input type="range" id="heightMul" min="0.1" max="1.0" step="0.05" value="0.50">
+      <span class="val" id="heightMulVal">0.50</span>
+    </div>
+    <div class="control">
+      <label>deltaX</label>
+      <input type="number" id="deltaX" min="0" max="100" value="1">
+    </div>
+    <div class="control">
+      <label>rigidity</label>
+      <input type="number" id="rigidity" min="0" max="50" step="0.5" value="0">
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="dropzone">
+    <div class="drop-prompt" id="prompt">
+      <span>&#8595;</span>
+      drop an image here
+    </div>
+
+    <div id="spinner">
+      <div class="loader"></div>
+      <span>processing...</span>
+    </div>
+
+    <div id="results">
+      <div class="images">
+        <div class="img-panel">
+          <div class="label">before</div>
+          <img id="imgBefore" alt="before">
+        </div>
+        <div class="img-panel">
+          <div class="label">after</div>
+          <img id="imgAfter" alt="after">
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="actions">
+        <button id="btnDownload">download</button>
+        <button id="btnCopy">copy to clipboard</button>
+      </div>
+    </div>
+
+    <div class="error-msg" id="error"></div>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+
+const dropzone = $('#dropzone');
+const prompt = $('#prompt');
+const spinner = $('#spinner');
+const results = $('#results');
+const errorEl = $('#error');
+const imgBefore = $('#imgBefore');
+const imgAfter = $('#imgAfter');
+const statsEl = $('#stats');
+const btnDownload = $('#btnDownload');
+const btnCopy = $('#btnCopy');
+
+let lastAfterBlob = null;
+
+// Slider display
+for (const id of ['widthMul', 'heightMul']) {
+  const input = $(`#${id}`);
+  const val = $(`#${id}Val`);
+  input.addEventListener('input', () => { val.textContent = parseFloat(input.value).toFixed(2); });
+}
+
+// Drag and drop
+['dragenter', 'dragover'].forEach(e => {
+  dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.add('dragover'); });
+});
+['dragleave', 'drop'].forEach(e => {
+  dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.remove('dragover'); });
+});
+
+dropzone.addEventListener('click', () => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => { if (input.files[0]) processFile(input.files[0]); };
+  input.click();
+});
+
+dropzone.addEventListener('drop', ev => {
+  const file = ev.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) processFile(file);
+});
+
+// Also handle paste
+document.addEventListener('paste', ev => {
+  const items = ev.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      processFile(item.getAsFile());
+      return;
+    }
+  }
+});
+
+function show(el) { el.classList.add('active'); }
+function hide(el) { el.classList.remove('active'); }
+
+async function processFile(file) {
+  prompt.style.display = 'none';
+  hide(results);
+  errorEl.textContent = '';
+  show(spinner);
+  dropzone.classList.remove('has-result');
+
+  const form = new FormData();
+  form.append('image', file);
+  form.append('widthMul', $('#widthMul').value);
+  form.append('heightMul', $('#heightMul').value);
+  form.append('deltaX', $('#deltaX').value);
+  form.append('rigidity', $('#rigidity').value);
+
+  try {
+    const resp = await fetch('/api/magik', { method: 'POST', body: form });
+    const data = await resp.json();
+
+    hide(spinner);
+
+    if (data.error) {
+      errorEl.textContent = data.error;
+      prompt.style.display = '';
+      return;
+    }
+
+    imgBefore.src = 'data:image/jpeg;base64,' + data.before;
+    imgAfter.src = 'data:image/jpeg;base64,' + data.after;
+
+    // Decode after image for download/copy
+    const bin = atob(data.after);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    lastAfterBlob = new Blob([arr], { type: 'image/jpeg' });
+
+    statsEl.innerHTML = [
+      stat('size', `${data.origW}x${data.origH}`),
+      stat('carved to', `${data.carvedW}x${data.carvedH}`),
+      stat('carve', `${data.carveMs.toFixed(0)}ms`),
+      stat('resize', `${data.resizeMs.toFixed(0)}ms`),
+      stat('total', `${data.totalMs.toFixed(0)}ms`),
+      stat('deltaX', data.deltaX),
+      stat('rigidity', data.rigidity),
+    ].join('');
+
+    dropzone.classList.add('has-result');
+    show(results);
+
+  } catch (err) {
+    hide(spinner);
+    errorEl.textContent = 'request failed: ' + err.message;
+    prompt.style.display = '';
+  }
+}
+
+function stat(k, v) {
+  return `<div class="stat"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+}
+
+btnDownload.addEventListener('click', ev => {
+  ev.stopPropagation();
+  if (!lastAfterBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(lastAfterBlob);
+  a.download = 'magik.jpg';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+btnCopy.addEventListener('click', async ev => {
+  ev.stopPropagation();
+  if (!lastAfterBlob) return;
+  try {
+    // Clipboard API needs image/png, so convert
+    const bitmap = await createImageBitmap(lastAfterBlob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    const pngBlob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+    btnCopy.textContent = 'copied!';
+    btnCopy.classList.add('copied');
+    setTimeout(() => { btnCopy.textContent = 'copy to clipboard'; btnCopy.classList.remove('copied'); }, 1500);
+  } catch (err) {
+    btnCopy.textContent = 'failed';
+    setTimeout(() => { btnCopy.textContent = 'copy to clipboard'; }, 1500);
+  }
+});
+</script>
+</body>
+</html>
